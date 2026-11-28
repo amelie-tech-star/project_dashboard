@@ -28,17 +28,16 @@ project_list = [p.strip() for p in config["General"]["project_list"].split(",")]
 project_dir = config["General"]["project_dir"]
 pattern_ref = config["General"]["pattern_ref"]
 dir_pilotage  = config["General"]["dir_pilotage"]
-date = config["General"]["new_date"]
+date = config["General"]["date"]
 
 
 #actuality = ['meeting', 'Main issues', 'Past activities', 'Future activities']
-actuality = ['réunion', 'Points durs', 'n-1', 'n+1']
+actuality = ['reunion', 'Points durs', 'n-1', 'n+1']
 
 col_list = ['Actual Cost', 'Earned Value', 'Reste à Faire', 'Planned Value']
 col_list_short = ['AC', 'EV', 'RAF', 'PV']
 color_list = { 'AC' : 'orchid', 'RAF': 'gray', 'EV':'gold', 'PV' : 'lime', 'CAT' : 'blue', 'Objectif CAT' : 'cyan' }
 cat_titles = ['MANAGEMENT', 'SYSTEM', 'HARDWARE', 'FIRMWARE', 'SOFTWARE', 'MECHANICAL', 'CAO', 'Manufacturing', 'Procurement', 'Warranty/Risk', 'TOTAL']
-#cat_titles = ['MANAGEMENT', 'SYSTEM', 'MECHANICAL', 'HARDWARE', 'SOFTWARE', 'Manufacturing', 'Procurement', 'TOTAL']
 nb_cat_title = len(cat_titles)-1
 print(nb_cat_title)
 baseline_chiffres = ['CA', 'CAT', 'PM', 'CAT NEW', 'PM NEW']
@@ -53,7 +52,6 @@ FILE_dataframe = pd.DataFrame()
 FILE_dataframe= management_files.get_FILE_dataframe(project_list, date, project_dir, dir_pilotage, pattern_ref)
 
 for project in project_list:
-
 
     print(f"########## PARSE FILE FOR {project} PROJECT ##########")
     ########################
@@ -130,15 +128,14 @@ for project in project_list:
 #######################
 perf_fig = go.Figure()
 evm_fig  = go.Figure()
+scurve_fig  = go.Figure()
 
 nb_cols = 5
 nb_row = 2
 
-#nb_cols = 3
-#nb_row = 3
-
 perf_fig = make_subplots(rows=nb_row, cols=nb_cols, shared_yaxes=True, subplot_titles=cat_titles[:nb_cat_title])
-evm_fig  = make_subplots(rows=1, cols=1, shared_yaxes=True, subplot_titles=cat_titles[nb_cat_title-1])
+evm_fig  = make_subplots(rows=1, cols=1, shared_yaxes=True, subplot_titles="EVM")
+scurve_fig  = make_subplots(rows=1, cols=1, shared_yaxes=True, subplot_titles="S-CURVE")
 
 # For each title category 
 for j in range (0, nb_cat_title+1):
@@ -154,18 +151,7 @@ for j in range (0, nb_cat_title+1):
         j_row=3
         j_col=j+1 - 2*nb_cols
 
-    # if j < nb_cols:
-        # j_row=1
-        # j_col=j+1
-        
     print(f"j {j} j_row {j_row} j_col{j_col}")
-        
-    # elif j < nb_cols*2:
-        # j_row=2
-        # j_col=j- nb_cols - 1
-    # elif j < nb_cols*3:
-        # j_row=3
-        # j_col=j- nb_cols - 1
 
     # Select EVM figure for TOTAL
     if j < nb_cat_title:
@@ -174,14 +160,43 @@ for j in range (0, nb_cat_title+1):
         fig = evm_fig
         j_row=1
         j_col=1
+        
 
     # Diplay first project with categories
     for i in range(0, len(perf_df.columns)):
+
         perf_x = perf_df[perf_df.columns[i]].index
         perf_y = perf_df[perf_df.columns[i]]
 
-        #if perf_df.columns[i] == 'AC' or perf_df.columns[i]=='RAF':
-        if perf_df.columns[i]=='RAF':
+
+        # SCURVE
+        if j == nb_cat_title:
+            
+            perf_y_norm = perf_y / perf_df['PV'].max()
+
+            if perf_df.columns[i] == 'EV' :
+                scurve_fig.add_trace(
+                    go.Bar(
+                        x=perf_x,
+                        y=perf_y_norm,
+                        marker=dict(color = color_list[perf_df.columns[i]]),
+                        name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
+                        row=j_row,
+                        col=j_col)
+                        
+            if perf_df.columns[i] == 'PV' :
+                scurve_fig.add_trace(
+                    go.Scatter(
+                        x=perf_x,
+                        y=perf_y_norm,
+                        mode='lines+markers',
+                        line_color= color_list[perf_df.columns[i]],
+                        name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
+                        row=j_row,
+                        col=j_col)
+
+        # PERF & EVM
+        if perf_df.columns[i] == 'AC' or perf_df.columns[i]=='RAF':
             print(f"FOR AC RAF i {i} j {j} j_row {j_row} j_col{j_col}")
             fig.add_trace(
                 go.Bar(
@@ -226,7 +241,11 @@ evm_fig.update_layout(template=template, plot_bgcolor='rgba(0,0,0,0)', paper_bgc
 evm_fig.update_yaxes()
 evm_fig.update_xaxes()
 
+scurve_fig.update_layout(template=template, plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',  barmode='stack', hovermode="x unified", showlegend=False,hoverlabel_namelength=20)
+scurve_fig.update_xaxes()
+scurve_fig.update_yaxes(range=[0, 1], tickformat='.0%')
 
+    
 ####################
 # BASELINE FIGURE #
 ####################
@@ -412,6 +431,29 @@ def update_evm(project_chosen):
         selector=dict(name=cat_titles[nb_cat_title] + ' CAT'))
 
     return evm_fig
+    
+    
+####################
+# SCURVE CALLBACK  #
+####################
+@callback(
+    Output(component_id='SCURVE', component_property='figure'),
+    Input(component_id='project-item', component_property='value')
+)
+def update_scurve(project_chosen):
+    # Update every trace (EV, RAF, AC...)
+    perf_proj_collection= {}
+    perf_proj_collection = PERF_collection[project_chosen,cat_list[project_chosen][nb_cat_title]]
+    for col in perf_df.columns:
+        perf_y_norm = perf_proj_collection[col] / perf_proj_collection['PV'].max()
+
+        if perf_df.columns[i] == 'EV' or perf_df.columns[i] == 'PV' :
+            scurve_fig.update_traces(
+                x=perf_proj_collection.index,
+                y=perf_y_norm,
+                selector=dict(name=cat_titles[nb_cat_title] + ' ' + col))
+
+    return scurve_fig
 
 #################
 # PERF CALLBACK #
@@ -431,7 +473,6 @@ def update_perf(project_chosen):
                 x=perf_proj_collection[cat_list[project_chosen][k]].index,
                 y=perf_proj_collection[cat_list[project_chosen][k]][col],
                 selector=dict(name=(cat_list[project_chosen][k] + " " + col)))
-
     return perf_fig
 
 ######################
@@ -445,6 +486,7 @@ FILE_dataframe.loc[project, 'TBD']
 # App layout
 
 app.layout = dbc.Container([dbc.Row([
+    dcc.Location(id='url', refresh=False),
     # MENU
     dbc.Col([
         # DROPDOWN
@@ -457,40 +499,70 @@ app.layout = dbc.Container([dbc.Row([
         html.Div(id='Open_TBD', style={'display':'none'}),
         html.Div(id='Open_Cost', style={'display':'none'}),
         html.Div(id='Open_Forecast', style={'display':'none'}),
-        html.Div(id='Open_Schedule', style={'display':'none'}),
-        ],width=1),
+        html.Div(id='Open_Schedule', style={'display':'none'}), 
+        ], width=1),
+      
+    
     # PANEL GRAPH
     dbc.Col([
+        #NAVIGATION 
         dbc.Row([
-            dbc.Col([
-                # INDICATOR
-                dbc.Row( dcc.Graph(figure=tbd_ind_fig, id='TBD_INDICATOR', style={'height':'25vh','border': '1px solid'}), ),
-                # REUNION
-                dbc.Row(dbc.Card(html.P(TBD_avancement.loc[project,actuality[0]], id=actuality[0]), className='custom-card'),),
-                ],width=2),
-            # EVM GRAPH
-            dbc.Col(dbc.Row(dcc.Graph(figure=evm_fig, id='EVM',style={ 'height':'50vh'})),
-                width=6, style={'border': '1px solid'} ),
-
-            dbc.Col( [
-                 # MAIN ISSUES
-                 dbc.Row(dbc.Card(html.P(TBD_avancement.loc[project,actuality[1]], id=actuality[1]), style={'color': 'red'}, className='custom-card')),
-                 # GAUGE
-                 dbc.Row(dcc.Graph(figure=tbd_fig, id='TBD_GAUGE',style={'border': '1px solid', 'height':'25vh'})),
-                 ], width=4 ),
-            ],),
-        dbc.Row([
-            #PERF GRAPH
-            dbc.Col(dbc.Row( dcc.Graph(figure=perf_fig, id='PERF',style={'height':'50vh'})),
-                width=8, style={'border': '1px solid'} ),
-            #AVANCEMENT
-            dbc.Col(dbc.Row([
-                dbc.Card(html.P(children=TBD_avancement.loc[project,actuality[2]], id=actuality[2]), style={'color': color_list['EV']}, className='custom-card'),
-                dbc.Card(html.P(children=TBD_avancement.loc[project,actuality[3]], id=actuality[3]), style={'color': color_list['PV']}, className='custom-card'),
-                ]), width=4),
-        ],), ]),],style={'margin-top': '5px', 'margin-left': '5px','margin-right': '5px', 'margin-bottom': '5px'})]
+            dbc.Nav([
+                dbc.NavLink("Avancement", href="/avancement", active="exact"),
+                dbc.NavLink("EVM", href="/evm", active="exact"),
+                dbc.NavLink("PERF", href="/perf", active="exact"),
+                dbc.NavLink("S-CURVE", href="/scurve", active="exact"),
+                ], vertical=False, pills=True),
+             html.Div(id='page-content')
+             ]), 
+        ]),],style={'margin-top': '5px', 'margin-left': '5px','margin-right': '5px', 'margin-bottom': '5px'})]
         , fluid=True)
 
+
+#################
+# APP CALLBACK  #
+#################
+
+@app.callback(
+    Output('page-content', 'children'),
+    Input('url', 'pathname')
+)
+def display_page(pathname):
+
+    # EVM GRAPH
+    if pathname == '/evm':
+        return dcc.Graph(figure=evm_fig, id='EVM',style={ 'height':'100vh'})
+
+    #PERF GRAPH
+    elif pathname == '/perf':
+        return dcc.Graph(figure=perf_fig, id='PERF',style={'height':'100vh'})
+
+    #SCURVE GRAPH
+    elif pathname == '/scurve':
+        return dcc.Graph(figure=scurve_fig, id='SCURVE',style={'height':'100vh'})
+
+        
+    #AVANCEMENT
+    elif pathname == "/avancement":
+        return dbc.Row([
+            dbc.Row([
+                # INDICATOR
+                dbc.Col( dcc.Graph(figure=tbd_ind_fig, id='TBD_INDICATOR', style={'height':'25vh','border': '1px solid'}), width=2),
+                # REUNION
+                dbc.Col(dbc.Card(html.P(TBD_avancement.loc[project,actuality[0]], id=actuality[0]), className='custom-card'), width=5),
+                 # GAUGE
+                 dbc.Col(dcc.Graph(figure=tbd_fig, id='TBD_GAUGE',style={'border': '1px solid', 'height':'25vh'}), width=3),
+                ]),
+            dbc.Row([
+                # MAIN ISSUES
+                dbc.Col(dbc.Card(html.P(TBD_avancement.loc[project,actuality[1]], id=actuality[1]), style={'color': 'red'}, className='custom-card'), width=2),
+                #AVANCEMENT
+                dbc.Col([dbc.Card(html.P(children=TBD_avancement.loc[project,actuality[2]], id=actuality[2]), style={'color': color_list['EV']}, className='custom-card')], width=4),
+                dbc.Col([dbc.Card(html.P(children=TBD_avancement.loc[project,actuality[3]], id=actuality[3]), style={'color': color_list['PV']}, className='custom-card')], width=4),
+                ]),
+            ],)
+
+    return html.H3("Sélectionner une page")
 
 if __name__ == '__main__':
     app.run(debug=False)
