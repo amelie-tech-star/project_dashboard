@@ -37,7 +37,8 @@ actuality = ['reunion', 'Points durs', 'n-1', 'n+1']
 col_list = ['Actual Cost', 'Earned Value', 'Reste à Faire', 'Planned Value']
 col_list_short = ['AC', 'EV', 'RAF', 'PV']
 color_list = { 'AC' : 'orchid', 'RAF': 'gray', 'EV':'gold', 'PV' : 'lime', 'CAT' : 'blue', 'Objectif CAT' : 'cyan' }
-cat_titles = ['MANAGEMENT', 'SYSTEM', 'HARDWARE', 'FIRMWARE', 'SOFTWARE', 'MECHANICAL', 'CAO', 'Manufacturing', 'Procurement', 'Warranty/Risk', 'TOTAL']
+#cat_titles = ['MANAGEMENT', 'SYSTEM', 'HARDWARE', 'FIRMWARE', 'SOFTWARE', 'MECHANICAL', 'CAO', 'Manufacturing', 'Procurement', 'Warranty/Risk', 'TOTAL']
+cat_titles = ['MANAGEMENT', 'SYSTEM', 'HARDWARE', 'FIRMWARE', 'SOFTWARE', 'MECHANICAL', 'CAO', 'Manufacturing', 'Procurement', 'Warranty/Risk', 'TOTAL', 'TOTAL IHM HAUTE', 'TOTAL IHM MILIEU', 'TOTAL SDM']
 nb_cat_title = len(cat_titles)-1
 print(nb_cat_title)
 baseline_chiffres = ['CA', 'CAT', 'PM', 'CAT NEW', 'PM NEW']
@@ -133,13 +134,15 @@ scurve_fig  = go.Figure()
 nb_cols = 5
 nb_row = 2
 
-perf_fig = make_subplots(rows=nb_row, cols=nb_cols, shared_yaxes=True, subplot_titles=cat_titles[:nb_cat_title])
-evm_fig  = make_subplots(rows=1, cols=1, shared_yaxes=True, subplot_titles="EVM")
-scurve_fig  = make_subplots(rows=1, cols=1, shared_yaxes=True, subplot_titles="S-CURVE")
+perf_fig = make_subplots(rows=nb_row, cols=nb_cols, shared_yaxes=True, subplot_titles=cat_titles[:nb_cat_title-3])
+evm_fig  = make_subplots(rows=1, cols=1, shared_yaxes=True, subplot_titles=["EVM"])
+scurve_fig  = make_subplots(rows=2, cols=3, shared_yaxes=True, subplot_titles=["", cat_titles[nb_cat_title-3], "", cat_titles[nb_cat_title-2], cat_titles[nb_cat_title-1], cat_titles[nb_cat_title]])
 
 # For each title category 
 for j in range (0, nb_cat_title+1):
+    
     perf_df=PERF_collection[project_list[0],cat_list[project_list[0]][j]]
+    
     # Subplot organization
     if j < nb_cols:
         j_row=1
@@ -151,16 +154,8 @@ for j in range (0, nb_cat_title+1):
         j_row=3
         j_col=j+1 - 2*nb_cols
 
-    print(f"j {j} j_row {j_row} j_col{j_col}")
+    print(f"j {j} j_row {j_row} j_col {j_col}")
 
-    # Select EVM figure for TOTAL
-    if j < nb_cat_title:
-        fig = perf_fig
-    elif j == nb_cat_title:
-        fig = evm_fig
-        j_row=1
-        j_col=1
-        
 
     # Diplay first project with categories
     for i in range(0, len(perf_df.columns)):
@@ -170,9 +165,26 @@ for j in range (0, nb_cat_title+1):
 
 
         # SCURVE
-        if j == nb_cat_title:
+        #if j == nb_cat_title:
+        if j > nb_cat_title - 4 :
             
-            perf_y_norm = perf_y / perf_df['PV'].max()
+            if j == nb_cat_title - 3:
+                j_row = 1
+                j_col = 2
+            elif  j == nb_cat_title - 2:
+                j_row = 2
+                j_col = 1
+            elif  j == nb_cat_title - 1:
+                j_row = 2
+                j_col = 2
+            elif  j == nb_cat_title :
+                j_row = 2
+                j_col = 3
+                
+            print(f"### SCURVE {perf_df.columns[i]} j {j} j_row {j_row} j_col {j_col}")
+                
+            
+            perf_y_norm =  round(perf_y / perf_df['PV'].max() * 100, 1)
 
             if perf_df.columns[i] == 'EV' :
                 scurve_fig.add_trace(
@@ -194,44 +206,79 @@ for j in range (0, nb_cat_title+1):
                         name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
                         row=j_row,
                         col=j_col)
+            scurve_fig.update_yaxes(ticksuffix='%', range=[0, 100])
+                       
+               
+        if j <= nb_cat_title - 3 :
+            
+            if j == nb_cat_title - 3:
+                fig = evm_fig
+                j_row = 1
+                j_col = 1
+            else:
+                fig = perf_fig
+            
+            print(f"### PERF {perf_df.columns[i]} j {j} j_row {j_row} j_col {j_col}")
 
-        # PERF & EVM
-        if perf_df.columns[i] == 'AC' or perf_df.columns[i]=='RAF':
-            print(f"FOR AC RAF i {i} j {j} j_row {j_row} j_col{j_col}")
-            fig.add_trace(
-                go.Bar(
-                    x=perf_x,
-                    y=perf_y,
-                    marker=dict(color = color_list[perf_df.columns[i]]),
-                    name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
-                    row=j_row,
-                    col=j_col)
-        else:
-            print(f"ELSE i {i} j {j} j_row {j_row} j_col{j_col}")
-            fig.add_trace(
-                go.Scatter(
-                    x=perf_x,
-                    y=perf_y,
-                    mode='lines+markers',
-                    line_color= color_list[perf_df.columns[i]],
-                    name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
-                    row=j_row,
-                    col=j_col)
+            # PERF & EVM
+            if perf_df.columns[i] == 'AC' or perf_df.columns[i]=='RAF':
+                print(f"FOR AC RAF i {i} j {j} j_row {j_row} j_col {j_col}")
+                fig.add_trace(
+                    go.Bar(
+                        x=perf_x,
+                        y=perf_y,
+                        marker=dict(color = color_list[perf_df.columns[i]]),
+                        name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
+                        row=j_row,
+                        col=j_col)
+            else:
+                print(f"ELSE i {i} j {j} j_row {j_row} j_col {j_col}")
+                fig.add_trace(
+                    go.Scatter(
+                        x=perf_x,
+                        y=perf_y,
+                        mode='lines+markers',
+                        line_color= color_list[perf_df.columns[i]],
+                        name=cat_list[project_list[0]][j] + ' ' + perf_df.columns[i]),
+                        row=j_row,
+                        col=j_col)
+                        
+           
+        if j == nb_cat_title - 3:
+            
+            j_row = 1
+            j_col = 1
+            
+            print(f"### EVM {perf_df.columns[i]} j {j} j_row {j_row} j_col {j_col}")
+
+
+            perf_x = perf_df[perf_df.columns[0]].index
+            perf_y = np.empty(len(perf_x))
+            perf_y.fill(BASELINE_dataframe.loc[project_list[0],'CAT'])
+            evm_fig.add_trace(
+               go.Scatter(
+                   x=perf_x,
+                   y=perf_y,
+                   mode='lines+markers',
+                   line_color= color_list['CAT'],
+                   name=cat_list[project_list[0]][j] + ' CAT'),
+                   row=j_row,
+                   col=j_col)
 
     # Add CAT curve for EVM graph
-    if j == nb_cat_title:
-        perf_x = perf_df[perf_df.columns[0]].index
-        perf_y = np.empty(len(perf_x))
-        perf_y.fill(BASELINE_dataframe.loc[project_list[0],'CAT'])
-        fig.add_trace(
-           go.Scatter(
-               x=perf_x,
-               y=perf_y,
-               mode='lines+markers',
-               line_color= color_list['CAT'],
-               name=cat_list[project_list[0]][j] + ' CAT'),
-               row=j_row,
-               col=j_col)
+    #if j == nb_cat_title:
+    #    perf_x = perf_df[perf_df.columns[0]].index
+    #    perf_y = np.empty(len(perf_x))
+    #    perf_y.fill(BASELINE_dataframe.loc[project_list[0],'CAT'])
+    #    fig.add_trace(
+    #       go.Scatter(
+    #           x=perf_x,
+    #           y=perf_y,
+    #           mode='lines+markers',
+    #           line_color= color_list['CAT'],
+    #           name=cat_list[project_list[0]][j] + ' CAT'),
+    #           row=j_row,
+    #           col=j_col)
 
 perf_fig.update_layout(template=template, plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)', barmode='stack', hovermode="x unified", showlegend=False,hoverlabel_namelength=20)
 perf_fig.update_yaxes()
@@ -243,7 +290,8 @@ evm_fig.update_xaxes()
 
 scurve_fig.update_layout(template=template, plot_bgcolor='rgba(0,0,0,0)', paper_bgcolor='rgba(0,0,0,0)',  barmode='stack', hovermode="x unified", showlegend=False,hoverlabel_namelength=20)
 scurve_fig.update_xaxes()
-scurve_fig.update_yaxes(range=[0, 1], tickformat='.0%')
+
+scurve_fig.update_yaxes()
 
     
 ####################
@@ -445,7 +493,7 @@ def update_scurve(project_chosen):
     perf_proj_collection= {}
     perf_proj_collection = PERF_collection[project_chosen,cat_list[project_chosen][nb_cat_title]]
     for col in perf_df.columns:
-        perf_y_norm = perf_proj_collection[col] / perf_proj_collection['PV'].max()
+        perf_y_norm = round(perf_proj_collection[col] / perf_proj_collection['PV'].max() * 100,1)
 
         if perf_df.columns[i] == 'EV' or perf_df.columns[i] == 'PV' :
             scurve_fig.update_traces(
